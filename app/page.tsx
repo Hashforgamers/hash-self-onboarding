@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Image from "next/image"
+import ProductOverview, { type OverviewSection } from "@/app/components/product-overview"
 import type { ConsoleCatalogType, DayKey, DocumentKey, OnboardingDraft, SelfOnboardResponse } from "@/lib/types"
 import {
   DEFAULT_CONSOLE_TYPES,
@@ -128,6 +129,7 @@ function prettifyAmenity(name: string) {
 }
 
 export default function Page() {
+  const [section, setSection] = useState<"onboarding" | OverviewSection>("onboarding")
   const [step, setStep] = useState(0)
   const [draft, setDraft] = useState<OnboardingDraft>(initialDraft)
   const [documents, setDocuments] = useState<Record<DocumentKey, File | null>>(initialDocuments)
@@ -418,13 +420,29 @@ export default function Page() {
             priority
           />
           <div>
-            <h1 className="title">Hash Cafe Self Onboarding</h1>
-            <p className="subtitle">Complete details, verify email, submit documents, and finish onboarding.</p>
+            <h1 className="title">Hash Cafe Onboarding</h1>
+            <p className="subtitle">Explore Hash and bring your gaming cafe online.</p>
           </div>
         </div>
       </header>
 
-      <section className="grid">
+      <nav className="section-navigation" aria-label="Onboarding and product information">
+        {([
+          ["onboarding", "Onboarding"],
+          ["demos", "Watch demos"],
+          ["features", "Features"],
+          ["plans", "Pricing plans"]
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {section !== "onboarding" && <ProductOverview section={section} onStart={() => setSection("onboarding")} />}
+      {section === "onboarding" && <p className="onboarding-guide">Ready to get started? Complete your cafe details below. You can explore demos, features, and pricing using the sections above.</p>}
+
+      <section hidden={section !== "onboarding"} className="grid" id="onboarding" aria-label="Cafe onboarding" tabIndex={-1}>
         <aside className="card step-list">
           {STEPS.map((name, index) => (
             <div
