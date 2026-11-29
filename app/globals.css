@@ -457,3 +457,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visib
 .overview-return { padding: 24px 0; display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .overview-return .helper { margin: 0; }
 @media (max-width: 480px) { .section-navigation button { flex-basis: calc(50% - 8px); } }
+
+.consent-note {
+  margin: 10px 0 0;
+}
