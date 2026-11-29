@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import ProductOverview, { type OverviewSection } from "@/app/components/product-overview"
 import type { ConsoleCatalogType, DayKey, DocumentKey, OnboardingDraft, SelfOnboardResponse } from "@/lib/types"
@@ -15,6 +15,17 @@ import {
 } from "@/lib/validation"
 import { toBackendPayload } from "@/lib/submission"
 import MapLocationPicker, { type LocationPayload } from "@/app/components/map-location-picker"
+import { attribution, initAnalytics, stepSlug, track } from "@/lib/analytics"
+import { classifyValidationError, httpErrorType } from "@/lib/funnel"
+import {
+  buildLeadPayload,
+  clearLeadSessionId,
+  filledFieldCount,
+  getLeadSessionId,
+  hasContact,
+  sendLead,
+  type LeadStatus
+} from "@/lib/leads"
 
 const STEPS = [
   "Email OTP",
@@ -141,6 +152,151 @@ export default function Page() {
   const [result, setResult] = useState<SelfOnboardResponse | null>(null)
   const [consoleTypes, setConsoleTypes] = useState<ConsoleCatalogType[]>([])
   const mapApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
+  const [maxStep, setMaxStep] = useState(0)
+
+  // Funnel analytics + lead autosave. Refs let page-hide handlers see the latest form.
+  const latest = useRef({ draft, documents, step, maxStep })
+  const stepEnteredAt = useRef(Date.now())
+  const completedFields = useRef(new Set<string>())
+  const leadSessionId = useRef("")
+  const submittedRef = useRef(false)
+  const lastSentLead = useRef("")
+
+  useEffect(() => {
+    latest.current = { draft, documents, step, maxStep }
+  }, [draft, documents, step, maxStep])
+
+  const saveLead = useCallback(
+    (options: { beacon?: boolean; status?: LeadStatus; vendorId?: number; stepIndex?: number } = {}) => {
+      const current = latest.current
+      if (submittedRef.current && !options.status) return
+      if (!hasContact(current.draft)) return
+      leadSessionId.current = leadSessionId.current || getLeadSessionId()
+      if (!leadSessionId.current) return
+      const stepIndex = options.stepIndex ?? current.step
+      const payload = buildLeadPayload({
+        leadSessionId: leadSessionId.current,
+        draft: current.draft,
+        documents: current.documents,
+        stepIndex,
+        stepName: stepSlug(STEPS[stepIndex] || ""),
+        maxStepReached: Math.max(current.maxStep, stepIndex),
+        totalSteps: STEPS.length,
+        status: options.status,
+        vendorId: options.vendorId
+      })
+      const key = JSON.stringify(payload)
+      if (key === lastSentLead.current) return
+      lastSentLead.current = key
+      void sendLead(payload, { beacon: options.beacon }).then((ok) => {
+        // Retry on the next change if this save failed; never surface the failure.
+        if (!ok && lastSentLead.current === key) lastSentLead.current = ""
+      })
+    },
+    []
+  )
+
+  const markFieldComplete = useCallback((fieldName: string) => {
+    if (!fieldName || completedFields.current.has(fieldName)) return
+    completedFields.current.add(fieldName)
+    const currentStep = latest.current.step
+    track("onboarding_field_complete", {
+      step_name: stepSlug(STEPS[currentStep]),
+      step_index: currentStep,
+      field_name: fieldName
+    })
+  }, [])
+
+  function reportValidationError(message: string, stepIndex = step) {
+    track("onboarding_validation_error", {
+      step_name: stepSlug(STEPS[stepIndex]),
+      step_index: stepIndex,
+      ...classifyValidationError(message)
+    })
+  }
+
+  function reportRequestError(fieldName: string, errorType: string) {
+    track("onboarding_validation_error", {
+      step_name: stepSlug(STEPS[step]),
+      step_index: step,
+      field_name: fieldName,
+      error_type: errorType
+    })
+  }
+
+  useEffect(() => {
+    initAnalytics()
+    leadSessionId.current = getLeadSessionId()
+    track("onboarding_start", { ...attribution(), lead_session_id: leadSessionId.current || undefined })
+  }, [])
+
+  useEffect(() => {
+    const stepName = stepSlug(STEPS[step])
+    stepEnteredAt.current = Date.now()
+    track("onboarding_step_view", { step_index: step, step_name: stepName })
+    // Virtual page view so standard GA4 funnel/path reports show each step.
+    track("page_view", {
+      page_path: `/onboarding/${stepName}`,
+      page_location: `${window.location.origin}/onboarding/${stepName}${window.location.search}`,
+      page_title: `Onboarding - ${STEPS[step]}`
+    })
+    saveLead()
+  }, [step, saveLead])
+
+  useEffect(() => {
+    if (submittedRef.current) return
+    const timer = window.setTimeout(() => saveLead(), 1500)
+    return () => window.clearTimeout(timer)
+  }, [draft, documents, saveLead])
+
+  useEffect(() => {
+    let abandonSent = false
+    const onLeave = (trigger: "pagehide" | "hidden") => {
+      if (submittedRef.current) return
+      saveLead({ beacon: true })
+      if (abandonSent) return
+      abandonSent = true
+      const current = latest.current
+      track("onboarding_abandon", {
+        last_step_name: stepSlug(STEPS[current.step]),
+        last_step_index: current.step,
+        fields_filled_count: filledFieldCount(current.draft, current.documents),
+        trigger
+      })
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onLeave("hidden")
+    }
+    const onPageHide = () => onLeave("pagehide")
+    document.addEventListener("visibilitychange", onVisibility)
+    window.addEventListener("pagehide", onPageHide)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("pagehide", onPageHide)
+    }
+  }, [saveLead])
+
+  function handleFieldBlur(event: React.FocusEvent<HTMLElement>) {
+    const target = event.target as HTMLInputElement | HTMLTextAreaElement
+    const name = target.name
+    if (!name || name.startsWith("schedule") || name === "amenities") return
+    if (target instanceof HTMLInputElement && ["file", "checkbox"].includes(target.type)) return
+    const value = String(target.value || "").trim()
+    if (!value) return
+    if (target instanceof HTMLInputElement && target.type === "number" && !(Number(value) > 0)) return
+    markFieldComplete(name)
+  }
+
+  function handleFieldChange(event: React.FormEvent<HTMLElement>) {
+    const target = event.target as HTMLInputElement | HTMLSelectElement
+    const name = target.name
+    if (!name) return
+    if (target instanceof HTMLSelectElement || name.startsWith("schedule") || name === "amenities") {
+      markFieldComplete(name)
+    } else if (target instanceof HTMLInputElement && target.type === "file" && target.files?.length) {
+      markFieldComplete(name)
+    }
+  }
 
   const displayConsoleTypes = useMemo(() => {
     if (consoleTypes.length > 0) return consoleTypes
@@ -247,14 +403,17 @@ export default function Page() {
     setExistingDashboardUrl("")
     if (draft.ownerName.trim().length < 2) {
       setError("Enter owner name before requesting OTP.")
+      reportValidationError("Enter owner name before requesting OTP.")
       return
     }
     if (!/^[6-9][0-9]{9}$/.test(normalizePhone(draft.ownerPhone))) {
       setError("Enter a valid 10-digit owner phone number before requesting OTP.")
+      reportValidationError("Enter a valid 10-digit owner phone number before requesting OTP.")
       return
     }
     if (!draft.ownerEmail.trim()) {
       setError("Enter owner email to receive OTP.")
+      reportValidationError("Enter owner email to receive OTP.")
       return
     }
     setOtpState("sending")
@@ -279,11 +438,13 @@ export default function Page() {
         setError(data.message || "Unable to send OTP.")
         setExistingDashboardUrl(data.dashboard_url || "")
         setOtpState("idle")
+        reportRequestError("owner_email", data.dashboard_url ? "cafe_exists" : `otp_send_${httpErrorType(response.status)}`)
         return
       }
       setOtpMessage(data.message || "OTP sent to your email.")
       setOtpState("sent")
     } catch {
+      reportRequestError("owner_email", "otp_send_network")
       setError("Network error while sending OTP.")
       setOtpState("idle")
     }
@@ -294,6 +455,7 @@ export default function Page() {
     setExistingDashboardUrl("")
     if (!draft.otpCode.trim()) {
       setError("Enter OTP to verify email.")
+      reportValidationError("Enter OTP to verify email.")
       return
     }
 
@@ -315,8 +477,10 @@ export default function Page() {
         setError(data.message || "OTP verification failed.")
         setExistingDashboardUrl(data.dashboard_url || "")
         setOtpState("sent")
+        reportRequestError("otp", data.dashboard_url ? "cafe_exists" : `otp_verify_${httpErrorType(response.status)}`)
         return
       }
+      markFieldComplete("otp")
 
       setDraft((prev) => ({
         ...prev,
@@ -326,6 +490,7 @@ export default function Page() {
       setOtpState("verified")
       setOtpMessage("Email verified successfully.")
     } catch {
+      reportRequestError("otp", "otp_verify_network")
       setError("Network error while verifying OTP.")
       setOtpState("sent")
     }
@@ -344,20 +509,34 @@ export default function Page() {
       latitude: String(location.lat),
       longitude: String(location.lng)
     }))
-  }, [])
+    markFieldComplete("map_location")
+  }, [markFieldComplete])
+
+  function trackStepComplete(stepIndex: number) {
+    track("onboarding_step_complete", {
+      step_index: stepIndex,
+      step_name: stepSlug(STEPS[stepIndex]),
+      time_on_step_sec: Math.round((Date.now() - stepEnteredAt.current) / 1000)
+    })
+  }
 
   function goNext() {
     const validationError = validateStep(draft, step, documents)
     if (validationError) {
       setError(validationError)
+      reportValidationError(validationError)
       return
     }
     setError(null)
-    setStep((prev) => Math.min(prev + 1, STEPS.length - 1))
+    trackStepComplete(step)
+    const next = Math.min(step + 1, STEPS.length - 1)
+    setMaxStep((prev) => Math.max(prev, next))
+    setStep(next)
   }
 
   function goBack() {
     setError(null)
+    track("onboarding_back", { from_step: stepSlug(STEPS[step]), from_step_index: step })
     setStep((prev) => Math.max(prev - 1, 0))
   }
 
@@ -365,17 +544,28 @@ export default function Page() {
     const validationError = validateStep(draft, 3, documents)
     if (validationError) {
       setError(validationError)
+      reportValidationError(validationError, 3)
       return
     }
 
     setError(null)
     setExistingDashboardUrl("")
     setSubmitting(true)
+    track("onboarding_submit_attempt", {
+      step_index: 3,
+      step_name: stepSlug(STEPS[3]),
+      fields_filled_count: filledFieldCount(draft, documents)
+    })
+    saveLead()
 
     try {
       const payload = toPayload(draft)
       const form = new FormData()
-      form.append("json", JSON.stringify(toBackendPayload(payload)))
+      // lead_session_id lets the backend link the lead to the created vendor.
+      form.append(
+        "json",
+        JSON.stringify({ ...toBackendPayload(payload), lead_session_id: leadSessionId.current || undefined })
+      )
 
       for (const key of DOCUMENT_KEYS) {
         const file = documents[key]
@@ -395,12 +585,27 @@ export default function Page() {
         setError(`${data.message || "Onboarding failed."}${reference ? ` Reference: ${reference}` : ""}`)
         setExistingDashboardUrl(data.dashboard_url || "")
         setSubmitting(false)
+        track("onboarding_submit_error", {
+          error_type: data.dashboard_url ? "cafe_exists" : httpErrorType(response.status),
+          http_status: response.status
+        })
         return
       }
 
+      trackStepComplete(3)
+      track("onboarding_submit_success", {
+        lead_session_id: leadSessionId.current || undefined,
+        email_sent: data.email_sent !== false,
+        documents_uploaded: Number(data.documents_uploaded || 0)
+      })
+      submittedRef.current = true
+      saveLead({ status: "submitted", vendorId: data.vendor_id, stepIndex: 4 })
+      clearLeadSessionId()
       setResult(data)
+      setMaxStep(4)
       setStep(4)
     } catch {
+      track("onboarding_submit_error", { error_type: "network" })
       setError("Network error while submitting onboarding.")
     } finally {
       setSubmitting(false)
@@ -454,7 +659,7 @@ export default function Page() {
           ))}
         </aside>
 
-        <article className="card form-card">
+        <article className="card form-card" onBlur={handleFieldBlur} onChangeCapture={handleFieldChange}>
           <div className="onboard-logo-banner">
             <Image
               src="/hash-logo.png"
@@ -494,7 +699,7 @@ export default function Page() {
                   <span className="label">Owner Name</span>
                   <input
                     className="input"
-                    value={draft.ownerName}
+                    name="owner_name" value={draft.ownerName}
                     onChange={(e) => updateField("ownerName", e.target.value)}
                     placeholder="Full name"
                   />
@@ -503,7 +708,7 @@ export default function Page() {
                   <span className="label">Owner Phone</span>
                   <input
                     className="input"
-                    value={draft.ownerPhone}
+                    name="owner_phone" value={draft.ownerPhone}
                     onChange={(e) => updateField("ownerPhone", normalizePhone(e.target.value))}
                     placeholder="10 digit phone number"
                     inputMode="numeric"
@@ -517,7 +722,7 @@ export default function Page() {
                   <span className="label">Owner Email</span>
                   <input
                     className="input"
-                    value={draft.ownerEmail}
+                    name="owner_email" value={draft.ownerEmail}
                     onChange={(e) => updateField("ownerEmail", e.target.value)}
                     placeholder="owner@cafename.com"
                   />
@@ -526,7 +731,7 @@ export default function Page() {
                   <span className="label">OTP</span>
                   <input
                     className="input"
-                    value={draft.otpCode}
+                    name="otp" value={draft.otpCode}
                     onChange={(e) => updateField("otpCode", e.target.value.replace(/\D/g, "").slice(0, 6))}
                     placeholder="6 digit OTP"
                     inputMode="numeric"
@@ -549,6 +754,9 @@ export default function Page() {
                 </button>
                 {draft.emailVerified && <span className="verified-chip">Email Verified</span>}
               </div>
+              <p className="helper consent-note">
+                We may contact you by phone, WhatsApp or email to help you complete your setup.
+              </p>
             </>
           )}
 
@@ -561,7 +769,7 @@ export default function Page() {
                       <span className="label">Cafe Name</span>
                       <input
                         className="input"
-                        value={draft.cafeName}
+                        name="cafe_name" value={draft.cafeName}
                         onChange={(e) => updateField("cafeName", e.target.value)}
                         placeholder="Cafe business name"
                       />
@@ -570,7 +778,7 @@ export default function Page() {
                       <span className="label">Website (optional)</span>
                       <input
                         className="input"
-                        value={draft.website}
+                        name="website" value={draft.website}
                         onChange={(e) => updateField("website", e.target.value)}
                         placeholder="https://yourcafe.com"
                       />
@@ -582,7 +790,7 @@ export default function Page() {
                       <span className="label">Address</span>
                       <input
                         className="input"
-                        value={draft.addressLine1}
+                        name="address" value={draft.addressLine1}
                         onChange={(e) => updateField("addressLine1", e.target.value)}
                         placeholder="Street and area"
                       />
@@ -592,11 +800,11 @@ export default function Page() {
                   <div className="row two">
                     <label>
                       <span className="label">City</span>
-                      <input className="input" value={draft.city} onChange={(e) => updateField("city", e.target.value)} />
+                      <input className="input" name="city" value={draft.city} onChange={(e) => updateField("city", e.target.value)} />
                     </label>
                     <label>
                       <span className="label">State</span>
-                      <input className="input" value={draft.state} onChange={(e) => updateField("state", e.target.value)} />
+                      <input className="input" name="state" value={draft.state} onChange={(e) => updateField("state", e.target.value)} />
                     </label>
                   </div>
 
@@ -605,7 +813,7 @@ export default function Page() {
                       <span className="label">Pincode</span>
                       <input
                         className="input"
-                        value={draft.pincode}
+                        name="pincode" value={draft.pincode}
                         onChange={(e) => updateField("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))}
                         placeholder="6 digits"
                         inputMode="numeric"
@@ -616,7 +824,7 @@ export default function Page() {
                       <span className="label">Latitude</span>
                       <input
                         className="input"
-                        value={draft.latitude}
+                        name="latitude" value={draft.latitude}
                         onChange={(e) => updateField("latitude", e.target.value)}
                         placeholder="18.5204"
                       />
@@ -625,7 +833,7 @@ export default function Page() {
                       <span className="label">Longitude</span>
                       <input
                         className="input"
-                        value={draft.longitude}
+                        name="longitude" value={draft.longitude}
                         onChange={(e) => updateField("longitude", e.target.value)}
                         placeholder="73.8567"
                       />
@@ -666,7 +874,7 @@ export default function Page() {
                             className="input"
                             type="number"
                             min={0}
-                            value={draft.inventory[type.slug]?.count || 0}
+                            name={`inventory_${type.slug}_count`} value={draft.inventory[type.slug]?.count || 0}
                             onChange={(e) => updateInventory(type.slug, "count", e.target.value)}
                           />
                         </td>
@@ -675,7 +883,7 @@ export default function Page() {
                             className="input"
                             type="number"
                             min={0}
-                            value={draft.inventory[type.slug]?.ratePerSlot || 0}
+                            name={`inventory_${type.slug}_rate`} value={draft.inventory[type.slug]?.ratePerSlot || 0}
                             onChange={(e) => updateInventory(type.slug, "ratePerSlot", e.target.value)}
                           />
                         </td>
@@ -706,14 +914,14 @@ export default function Page() {
                         <td>
                           <input
                             type="checkbox"
-                            checked={draft.schedule[day].isOpen}
+                            name="schedule" checked={draft.schedule[day].isOpen}
                             onChange={(e) => updateSchedule(day, { isOpen: e.target.checked })}
                           />
                         </td>
                         <td>
                           <input
                             type="checkbox"
-                            checked={draft.schedule[day].is24Hours}
+                            name="schedule" checked={draft.schedule[day].is24Hours}
                             onChange={(e) =>
                               updateSchedule(day, {
                                 is24Hours: e.target.checked,
@@ -728,7 +936,7 @@ export default function Page() {
                           <input
                             className="input"
                             type="time"
-                            value={draft.schedule[day].open}
+                            name="schedule" value={draft.schedule[day].open}
                             onChange={(e) => updateSchedule(day, { open: e.target.value })}
                             disabled={!draft.schedule[day].isOpen || draft.schedule[day].is24Hours}
                           />
@@ -737,7 +945,7 @@ export default function Page() {
                           <input
                             className="input"
                             type="time"
-                            value={draft.schedule[day].close}
+                            name="schedule" value={draft.schedule[day].close}
                             onChange={(e) => updateSchedule(day, { close: e.target.value })}
                             disabled={!draft.schedule[day].isOpen || draft.schedule[day].is24Hours}
                           />
@@ -748,7 +956,7 @@ export default function Page() {
                             type="number"
                             min={15}
                             step={15}
-                            value={draft.schedule[day].slotDuration}
+                            name="schedule" value={draft.schedule[day].slotDuration}
                             onChange={(e) =>
                               updateSchedule(day, {
                                 slotDuration: Math.max(15, Number(e.target.value || 30))
@@ -772,7 +980,7 @@ export default function Page() {
                   <span className="label">Business Registration Document Type</span>
                   <select
                     className="select"
-                    value={draft.businessRegistrationType}
+                    name="business_registration_type" value={draft.businessRegistrationType}
                     onChange={(e) => updateField("businessRegistrationType", e.target.value)}
                   >
                     {BUSINESS_REGISTRATION_OPTIONS.map((option) => (
@@ -789,7 +997,7 @@ export default function Page() {
                   <span className="label">Business Registration Number</span>
                   <input
                     className="input"
-                    value={draft.businessRegistrationNumber}
+                    name="business_registration_number" value={draft.businessRegistrationNumber}
                     onChange={(e) => updateField("businessRegistrationNumber", e.target.value)}
                     placeholder={`Enter ${draft.businessRegistrationType} number`}
                   />
@@ -801,7 +1009,7 @@ export default function Page() {
                   <span className="label">Owner Identity Proof Type</span>
                   <select
                     className="select"
-                    value={draft.ownerProofType}
+                    name="owner_proof_type" value={draft.ownerProofType}
                     onChange={(e) => updateField("ownerProofType", e.target.value)}
                   >
                     {OWNER_PROOF_OPTIONS.map((option) => (
@@ -816,7 +1024,7 @@ export default function Page() {
                   <span className="label">Owner Identity Proof Number</span>
                   <input
                     className="input"
-                    value={draft.ownerProofNumber}
+                    name="owner_proof_number" value={draft.ownerProofNumber}
                     onChange={(e) => updateField("ownerProofNumber", e.target.value)}
                     placeholder={`Enter ${draft.ownerProofType} number`}
                   />
@@ -828,7 +1036,7 @@ export default function Page() {
                   <span className="label">GST / Tax ID (optional)</span>
                   <input
                     className="input"
-                    value={draft.taxId}
+                    name="tax_id" value={draft.taxId}
                     onChange={(e) => updateField("taxId", e.target.value)}
                     placeholder="GST / Tax ID"
                   />
@@ -841,7 +1049,7 @@ export default function Page() {
                   <label className="check-item" key={amenity}>
                     <input
                       type="checkbox"
-                      checked={Boolean(draft.amenities[amenity])}
+                      name="amenities" checked={Boolean(draft.amenities[amenity])}
                       onChange={(e) =>
                         setDraft((prev) => ({
                           ...prev,
@@ -863,6 +1071,7 @@ export default function Page() {
                     <input
                       className="input"
                       type="file"
+                      name={`document_${key}`}
                       accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                       onChange={(e) => setDocument(key, e.target.files?.[0] || null)}
                     />
@@ -876,7 +1085,7 @@ export default function Page() {
                   <span className="label">Notes (optional)</span>
                   <textarea
                     className="textarea"
-                    value={draft.notes}
+                    name="notes" value={draft.notes}
                     onChange={(e) => updateField("notes", e.target.value)}
                     placeholder="Any additional info for onboarding team"
                   />
