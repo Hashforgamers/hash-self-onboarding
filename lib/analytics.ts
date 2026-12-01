@@ -10,9 +10,11 @@
 // names, ID/GST/bank numbers or any typed value). Params carry only step names,
 // indexes, field names, counts, booleans, durations and error types.
 
+import { landingParams } from "./landing"
+
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-JNCCB2E1RH"
 
-const ANALYTICS_ENABLED =
+export const ANALYTICS_ENABLED =
   process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ANALYTICS_DEBUG === "true"
 
 type Params = Record<string, string | number | boolean | undefined>
@@ -75,7 +77,9 @@ export function stepSlug(stepName: string) {
 /** UTM params and referrer domain only (never the full referrer URL). */
 export function attribution() {
   if (typeof window === "undefined") return {}
-  const params = new URLSearchParams(window.location.search)
+  const current = new URLSearchParams(window.location.search)
+  const hasSource = ["utm_source", "utm_medium", "utm_campaign", "source", "ref"].some((key) => current.has(key))
+  const params = hasSource ? current : landingParams()
   let referrerDomain = ""
   try {
     referrerDomain = document.referrer ? new URL(document.referrer).hostname : ""

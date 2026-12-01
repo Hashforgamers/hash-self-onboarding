@@ -16,6 +16,7 @@ import {
 import { toBackendPayload } from "@/lib/submission"
 import MapLocationPicker, { type LocationPayload } from "@/app/components/map-location-picker"
 import { attribution, initAnalytics, stepSlug, track } from "@/lib/analytics"
+import { metaAttribution, track as trackPixel, trackCustom, trackRegistration } from "@/lib/metaPixel"
 import { classifyValidationError, httpErrorType } from "@/lib/funnel"
 import {
   buildLeadPayload,
@@ -161,6 +162,7 @@ export default function Page() {
   const leadSessionId = useRef("")
   const submittedRef = useRef(false)
   const lastSentLead = useRef("")
+  const formViewed = useRef(false)
 
   useEffect(() => {
     latest.current = { draft, documents, step, maxStep }
@@ -228,6 +230,11 @@ export default function Page() {
     initAnalytics()
     leadSessionId.current = getLeadSessionId()
     track("onboarding_start", { ...attribution(), lead_session_id: leadSessionId.current || undefined })
+    // The form is the default section, so it is visible on mount. Strict mode runs effects twice.
+    if (!formViewed.current) {
+      formViewed.current = true
+      trackPixel("ViewContent", { content_name: "cafe_self_onboard" })
+    }
   }, [])
 
   useEffect(() => {
@@ -443,6 +450,7 @@ export default function Page() {
       }
       setOtpMessage(data.message || "OTP sent to your email.")
       setOtpState("sent")
+      if (data.success) trackCustom("StartOnboarding")
     } catch {
       reportRequestError("owner_email", "otp_send_network")
       setError("Network error while sending OTP.")
@@ -481,6 +489,7 @@ export default function Page() {
         return
       }
       markFieldComplete("otp")
+      if (data.success) trackCustom("EmailVerified")
 
       setDraft((prev) => ({
         ...prev,
@@ -564,7 +573,11 @@ export default function Page() {
       // lead_session_id lets the backend link the lead to the created vendor.
       form.append(
         "json",
-        JSON.stringify({ ...toBackendPayload(payload), lead_session_id: leadSessionId.current || undefined })
+        JSON.stringify({
+          ...toBackendPayload(payload),
+          lead_session_id: leadSessionId.current || undefined,
+          ...metaAttribution()
+        })
       )
 
       for (const key of DOCUMENT_KEYS) {
@@ -592,6 +605,7 @@ export default function Page() {
         return
       }
 
+      trackRegistration(response.status, data)
       trackStepComplete(3)
       track("onboarding_submit_success", {
         lead_session_id: leadSessionId.current || undefined,

@@ -1,5 +1,6 @@
 import "./globals.css"
 import type { Metadata } from "next"
+import MetaPixel from "@/app/components/meta-pixel"
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://onboard.hashforgamers.com"
 
@@ -61,7 +62,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <MetaPixel />
+        {children}
+      </body>
     </html>
   )
 }
