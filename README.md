@@ -40,6 +40,10 @@ Step names: `email_otp`, `cafe_identity`, `inventory_and_hours`, `amenities_and_
 
 `lib/leads.ts` autosaves the form to `POST {NEXT_PUBLIC_SELF_ONBOARD_BACKEND_URL}/api/onboarding/leads/upsert` once a name, email or phone is entered: 1.5 s after typing stops, on every step change, and with `sendBeacon` when the page is hidden. The lead id is a random UUID in `localStorage` (`hash_onboarding_lead_session_id`), also sent with the final `/api/onboard` submission so the backend links the created vendor. OTPs, verification tokens, ID/registration/GST numbers and documents are never sent (presence flags only). Save failures are ignored and never block the form.
 
+## Meta Pixel
+
+`lib/metaPixel.ts` sends `PageView`, `ViewContent`, `StartOnboarding`, `EmailVerified` and `CompleteRegistration` to the HFG Pixel (override with `NEXT_PUBLIC_META_PIXEL_ID`), under the same production/debug switch as GA. Form values are never sent. `CompleteRegistration` uses event ID `onboard-{vendor_id}`, which must match the backend's Conversions API event. `lib/landing.ts` keeps the first landing URL in `sessionStorage`; `/api/onboard` receives it with `meta_fbp` and `meta_fbc`.
+
 ## Quick Start
 
 ```bash
