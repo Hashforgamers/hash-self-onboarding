@@ -338,6 +338,7 @@ export default function MapLocationPicker({
       {status === "ready" && (
         <button type="button" className="locate-button" onClick={locateMe} disabled={locating}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm1-7v2.06A9 9 0 0 1 20.94 11H23v2h-2.06A9 9 0 0 1 13 20.94V23h-2v-2.06A9 9 0 0 1 3.06 13H1v-2h2.06A9 9 0 0 1 11 3.06V1h2Zm-1 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z" fill="currentColor" /></svg>
+          {locating && <span className="spinner dark" aria-hidden="true" />}
           {locating ? "Finding you..." : "I'm at my cafe right now"}
         </button>
       )}

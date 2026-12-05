@@ -1296,3 +1296,50 @@ button {
 .consent-note {
   margin: 10px 0 0;
 }
+
+/* Loading spinners on buttons and inline status */
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  animation: spin 0.7s linear infinite;
+}
+
+.spinner.dark {
+  width: 14px;
+  height: 14px;
+  flex-basis: 14px;
+  border-color: rgba(15, 138, 80, 0.25);
+  border-top-color: var(--brand-strong);
+}
+
+.btn.primary.is-busy:disabled {
+  opacity: 0.85;
+  cursor: progress;
+}
+
+.inline-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--brand-strong);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 1.6s;
+  }
+}
