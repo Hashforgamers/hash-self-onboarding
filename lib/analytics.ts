@@ -12,6 +12,9 @@
 
 import { landingParams } from "./landing"
 
+/** Sent with every event so GA reports can split the old 5-step form from the 3-step one. */
+export const FORM_VERSION = "short_v2"
+
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-JNCCB2E1RH"
 
 export const ANALYTICS_ENABLED =
@@ -60,7 +63,7 @@ export function track(name: string, params: Params = {}) {
   try {
     const clean = Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined))
     // transport_type beacon keeps events sent while the page is closing.
-    window.gtag?.("event", name, { ...clean, transport_type: "beacon" })
+    window.gtag?.("event", name, { ...clean, form_version: FORM_VERSION, transport_type: "beacon" })
   } catch {
     // Analytics must never break the form.
   }

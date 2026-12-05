@@ -1,4 +1,4 @@
-import type { DayKey, DocumentKey, OnboardingDraft, SelfOnboardPayload } from "@/lib/types"
+import type { DayKey, DaySchedule, DocumentKey, OnboardingDraft, SelfOnboardPayload } from "@/lib/types"
 
 export const DAY_KEYS: DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 export const DEFAULT_CONSOLE_TYPES = ["pc", "playstation", "xbox", "vr_headset"] as const
@@ -17,8 +17,7 @@ export const DEFAULT_AMENITIES = [
   "air_conditioner",
   "food"
 ]
-const ALLOWED_DOC_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"]
-const MAX_DOC_SIZE_BYTES = 8 * 1024 * 1024
+export const SLOT_DURATIONS = [30, 60] as const
 
 function validEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -50,6 +49,19 @@ function validLatLng(lat: string, lng: string) {
   return latNum >= -90 && latNum <= 90 && lngNum >= -180 && lngNum <= 180
 }
 
+/** Builds the per-day schedule the backend expects from the simple hours choice. */
+export function buildSchedule(draft: Pick<OnboardingDraft, "hoursMode" | "openTime" | "closeTime" | "slotDuration">) {
+  const is24Hours = draft.hoursMode === "24h"
+  const day: DaySchedule = {
+    isOpen: true,
+    is24Hours,
+    open: is24Hours ? "00:00" : draft.openTime,
+    close: is24Hours ? "00:00" : draft.closeTime,
+    slotDuration: Number(draft.slotDuration) || 30
+  }
+  return Object.fromEntries(DAY_KEYS.map((key) => [key, { ...day }])) as Record<DayKey, DaySchedule>
+}
+
 export function toPayload(draft: OnboardingDraft): SelfOnboardPayload {
   const inventorySummary = Object.fromEntries(
     Object.entries(draft.inventory || {}).map(([slug, details]) => [
@@ -76,10 +88,10 @@ export function toPayload(draft: OnboardingDraft): SelfOnboardPayload {
     latitude: draft.latitude ? Number(draft.latitude) : undefined,
     longitude: draft.longitude ? Number(draft.longitude) : undefined,
     website: draft.website.trim() || undefined,
-    business_registration_type: draft.businessRegistrationType.trim(),
-    business_registration_number: draft.businessRegistrationNumber.trim(),
-    owner_proof_type: draft.ownerProofType.trim(),
-    owner_proof_number: draft.ownerProofNumber.trim(),
+    business_registration_type: draft.businessRegistrationType.trim() || undefined,
+    business_registration_number: draft.businessRegistrationNumber.trim() || undefined,
+    owner_proof_type: draft.ownerProofType.trim() || undefined,
+    owner_proof_number: draft.ownerProofNumber.trim() || undefined,
     tax_id: draft.taxId.trim() || undefined,
     inventory_summary: inventorySummary,
     inventory_config: Object.fromEntries(
@@ -95,29 +107,33 @@ export function toPayload(draft: OnboardingDraft): SelfOnboardPayload {
         }
       ])
     ),
-    schedule: draft.schedule,
+    schedule: buildSchedule(draft),
     amenities: draft.amenities,
     notes: draft.notes.trim() || undefined
   }
 }
 
-export function validateStep(
-  draft: OnboardingDraft,
-  step: number,
-  documents: Partial<Record<DocumentKey, File | null>>
-): string | null {
+/** Steps: 0 verify email, 1 find your cafe, 2 consoles & hours (then submit). */
+export function validateStep(draft: OnboardingDraft, step: number): string | null {
   if (step === 0) {
     if (draft.ownerName.trim().length < 2) return "Owner name must be at least 2 characters."
     if (!validOwnerName(draft.ownerName.trim())) {
       return "Owner name should contain only letters, spaces, dot, apostrophe, or hyphen."
     }
-    if (!validEmail(draft.ownerEmail.trim())) return "Valid owner email is required."
     if (!validPhone(draft.ownerPhone.trim())) return "Phone number must be 10 digits (starting from 6-9)."
+    if (!validEmail(draft.ownerEmail.trim())) return "Valid owner email is required."
     if (!draft.emailVerified) return "Please verify owner email with OTP before continuing."
   }
 
   if (step === 1) {
+    if (!draft.latitude.trim() || !draft.longitude.trim()) {
+      return "Latitude and longitude are required. Search for your cafe or drop the pin on the map."
+    }
+    if (!validLatLng(draft.latitude.trim(), draft.longitude.trim())) {
+      return "Latitude/longitude is invalid."
+    }
     if (draft.cafeName.trim().length < 3) return "Cafe name must be at least 3 characters."
+    if (draft.cafeName.trim().length > 120) return "Cafe name is too long."
     if (!draft.addressLine1.trim()) return "Address is required."
     if (draft.addressLine1.trim().length < 5) return "Address must be at least 5 characters."
     if (!draft.city.trim() || !draft.state.trim()) return "City and state are required."
@@ -125,15 +141,6 @@ export function validateStep(
       return "City/state must be at least 2 characters."
     }
     if (!/^[0-9]{6}$/.test(draft.pincode.trim())) return "Pincode must be 6 digits."
-    if (!draft.latitude.trim() || !draft.longitude.trim()) {
-      return "Latitude and longitude are required. Use map picker or enter manually."
-    }
-    if (!validLatLng(draft.latitude.trim(), draft.longitude.trim())) {
-      return "Latitude/longitude is invalid."
-    }
-    if (draft.website.trim() && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(draft.website.trim())) {
-      return "Website should start with http:// or https://"
-    }
   }
 
   if (step === 2) {
@@ -149,82 +156,21 @@ export function validateStep(
       if (count > 200) return "Console quantity per type cannot exceed 200."
       if (!Number.isFinite(rate) || rate < 0) return "Rate per slot must be non-negative."
       if (rate > 100000) return "Rate per slot is too high. Please verify."
+      if (count > 0 && rate <= 0) return "Rate per slot is required for every console you added."
     }
 
-    for (const [slug, cfg] of Object.entries(draft.inventoryConfig || {})) {
-      const count = Number(draft.inventory?.[slug]?.count || 0)
-      if (count <= 0) continue
-      const cap = Number(cfg?.capacity || 1)
-      if (!Number.isInteger(cap) || cap < 1 || cap > 64) {
-        return "Capacity per setup should be between 1 and 64."
-      }
-      const playArea = Number(cfg?.playAreaSqft || 0)
-      if (!Number.isFinite(playArea) || playArea < 0 || playArea > 100000) {
-        return "Play area looks invalid."
-      }
-      if (!String(cfg?.inputMode || "").trim()) return "Input mode is required for selected console types."
-      if (!String(cfg?.controllerPolicy || "").trim()) {
-        return "Controller policy is required for selected console types."
-      }
-      const baseRate = Number(draft.inventory?.[slug]?.ratePerSlot || cfg?.baseRatePerSlot || 0)
-      if (!Number.isFinite(baseRate) || baseRate < 0 || baseRate > 100000) {
-        return "Rate per slot is invalid."
-      }
+    if (!SLOT_DURATIONS.includes(Number(draft.slotDuration) as (typeof SLOT_DURATIONS)[number])) {
+      return "Slot duration must be 30 or 60 minutes."
     }
-
-    const hasOpenDay = DAY_KEYS.some((day) => draft.schedule[day].isOpen)
-    if (!hasOpenDay) return "At least one operating day must be open."
-
-    for (const day of DAY_KEYS) {
-      const config = draft.schedule[day]
-      if (!config.isOpen) continue
-      if (![15, 30, 45, 60, 90, 120].includes(Number(config.slotDuration))) {
-        return "Slot duration must be one of: 15, 30, 45, 60, 90, 120 minutes."
-      }
-      if (config.is24Hours) continue
-
-      const openMins = parseHourMinute(config.open)
-      const closeMins = parseHourMinute(config.close)
+    if (draft.hoursMode === "daily") {
+      const openMins = parseHourMinute(draft.openTime)
+      const closeMins = parseHourMinute(draft.closeTime)
       if (openMins === null || closeMins === null) {
         return "Enter valid opening and closing time in HH:MM format."
       }
       if (openMins === closeMins) {
         return "Open and close time cannot be same unless 24 hours is enabled."
       }
-    }
-  }
-
-  if (step === 3) {
-    if (!draft.businessRegistrationType.trim()) {
-      return "Please select business registration document type."
-    }
-    if (draft.businessRegistrationNumber.trim().length < 3) {
-      return "Business registration number is required."
-    }
-    if (!draft.ownerProofType.trim()) {
-      return "Please select owner identity proof type."
-    }
-    if (draft.ownerProofNumber.trim().length < 4) {
-      return "Owner proof number must be at least 4 characters."
-    }
-    if (draft.notes.trim().length > 1000) return "Notes can be up to 1000 characters."
-
-    const missingDocs = DOCUMENT_KEYS.filter((key) => !documents[key])
-    if (missingDocs.length > 0) {
-      return "Please upload all required documents."
-    }
-    for (const key of DOCUMENT_KEYS) {
-      const file = documents[key]
-      if (!file) continue
-      const lower = file.name.toLowerCase()
-      const extension = ALLOWED_DOC_EXTENSIONS.find((ext) => lower.endsWith(ext))
-      if (!extension) return `Invalid file type for ${key}.`
-      if (file.size > MAX_DOC_SIZE_BYTES) return `File too large for ${key}. Max 8MB allowed.`
-    }
-
-    const enabledAmenityCount = Object.values(draft.amenities).filter(Boolean).length
-    if (enabledAmenityCount === 0) {
-      return "Select at least one amenity offered by the cafe."
     }
   }
 

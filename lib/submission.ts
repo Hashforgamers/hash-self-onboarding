@@ -1,4 +1,5 @@
-import type { DayKey, SelfOnboardPayload } from "./types"
+import type { DayKey, DocumentKey, SelfOnboardPayload } from "./types"
+import { DOCUMENT_KEYS } from "./validation"
 const DAY_KEYS: DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 function to12Hour(time24: string) {
@@ -14,7 +15,10 @@ function to12Hour(time24: string) {
   return `${String(hour12).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${period}`
 }
 
-export function toBackendPayload(payload: SelfOnboardPayload) {
+export function toBackendPayload(
+  payload: SelfOnboardPayload,
+  documentsAttached?: Partial<Record<DocumentKey, boolean>>
+) {
   const availableGames = Object.entries(payload.inventory_summary)
     .filter(([, details]) => Number(details.count || 0) > 0)
     .map(([name, details]) => ({
@@ -57,10 +61,12 @@ export function toBackendPayload(payload: SelfOnboardPayload) {
     .join("\n")
 
   const complianceSummary = [
-    `Business registration type: ${payload.business_registration_type}`,
-    `Owner proof: ${payload.owner_proof_type} (${payload.owner_proof_number})`,
+    payload.business_registration_type ? `Business registration type: ${payload.business_registration_type}` : "",
+    payload.owner_proof_type && payload.owner_proof_number
+      ? `Owner proof: ${payload.owner_proof_type} (${payload.owner_proof_number})`
+      : "",
     inventoryConfigSummary ? `Console capability mapping:\n${inventoryConfigSummary}` : ""
-  ].join("\n")
+  ].filter(Boolean).join("\n")
 
   return {
     onboarding_source: "self_onboard",
@@ -83,26 +89,25 @@ export function toBackendPayload(payload: SelfOnboardPayload) {
       latitude: payload.latitude ?? null,
       longitude: payload.longitude ?? null
     },
+    // Registration, owner ID and documents are collected later from the dashboard
+    // ("Complete your profile"). hfg-onboard accepts them empty.
     business_registration_details: {
-      registration_number: payload.business_registration_number,
-      registration_type: payload.business_registration_type,
+      registration_number: payload.business_registration_number || "",
+      registration_type: payload.business_registration_type || "",
       business_type: "Gaming Cafe",
       tax_id: payload.tax_id || ""
     },
     owner_proof_details: {
-      type: payload.owner_proof_type,
-      number: payload.owner_proof_number
+      type: payload.owner_proof_type || "",
+      number: payload.owner_proof_number || ""
     },
     timing,
     opening_day: new Date().toISOString().split("T")[0],
     available_games: availableGames,
     amenities: payload.amenities,
-    document_submitted: {
-      business_registration: true,
-      owner_identification_proof: true,
-      tax_identification_number: true,
-      bank_acc_details: true
-    }
+    document_submitted: Object.fromEntries(
+      DOCUMENT_KEYS.map((key) => [key, Boolean(documentsAttached?.[key])])
+    ) as Record<DocumentKey, boolean>
   }
 
 }

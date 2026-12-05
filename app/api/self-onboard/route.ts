@@ -101,14 +101,11 @@ function validatePayload(payload: SelfOnboardPayload) {
     if (start === end) return "Open and close time cannot be same unless 24h is enabled."
   }
 
-  if (!(payload.business_registration_type || "").trim()) {
-    return "Business registration document type is required."
-  }
-  if ((payload.business_registration_number || "").trim().length < 3) {
-    return "Business registration number is required."
-  }
-  if (!(payload.owner_proof_type || "").trim()) return "Owner proof type is required."
-  if ((payload.owner_proof_number || "").trim().length < 4) return "Owner proof number is required."
+  // Registration and owner ID are optional at signup (added later in the dashboard), validated when sent.
+  const registrationNumber = (payload.business_registration_number || "").trim()
+  if (registrationNumber && registrationNumber.length < 3) return "Business registration number is too short."
+  const ownerProofNumber = (payload.owner_proof_number || "").trim()
+  if (ownerProofNumber && ownerProofNumber.length < 4) return "Owner proof number is too short."
   if ((payload.notes || "").trim().length > 1000) return "Notes can be up to 1000 characters."
   return null
 }
@@ -140,14 +137,10 @@ export async function POST(request: NextRequest) {
     DOCUMENT_KEYS.map((key) => [key, formData.get(key)])
   ) as Record<DocumentKey, FormDataEntryValue | null>
 
+  // Documents are optional at signup; any that are attached are checked.
   for (const key of DOCUMENT_KEYS) {
     const file = uploadedDocs[key]
-    if (!(file instanceof File)) {
-      return NextResponse.json(
-        { success: false, message: `Missing required document: ${key}` },
-        { status: 400 }
-      )
-    }
+    if (!(file instanceof File)) continue
     const fileName = file.name.toLowerCase()
     if (!ALLOWED_DOC_EXTENSIONS.some((ext) => fileName.endsWith(ext))) {
       return NextResponse.json(
@@ -163,7 +156,10 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const backendPayload = toBackendPayload(payload)
+  const backendPayload = toBackendPayload(
+    payload,
+    Object.fromEntries(DOCUMENT_KEYS.map((key) => [key, uploadedDocs[key] instanceof File]))
+  )
 
   const upstreamForm = new FormData()
   upstreamForm.append("json", JSON.stringify(backendPayload))

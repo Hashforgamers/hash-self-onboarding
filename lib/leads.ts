@@ -2,10 +2,10 @@
 // POST /api/onboarding/leads/upsert) so the Hash team can help owners finish.
 // Saving is best effort: every failure is swallowed and never blocks the form.
 //
-// Never sent: OTP, email verification token, ID/registration/GST numbers,
-// documents. Those are reported as presence flags only.
+// Never sent: OTP or email verification token. The short form no longer asks for
+// ID/registration/GST numbers or documents (those come later from the dashboard).
 
-import type { DocumentKey, OnboardingDraft } from "./types"
+import type { OnboardingDraft } from "./types"
 import { attribution } from "./analytics"
 
 const STORAGE_KEY = "hash_onboarding_lead_session_id"
@@ -58,34 +58,27 @@ export function hasContact(draft: OnboardingDraft) {
 }
 
 /** Number of filled fields, for analytics (a count only, no values). */
-export function filledFieldCount(draft: OnboardingDraft, documents: Record<DocumentKey, File | null>) {
+export function filledFieldCount(draft: OnboardingDraft) {
   const textFields: Array<keyof OnboardingDraft> = [
     "ownerName",
     "ownerEmail",
     "ownerPhone",
     "cafeName",
-    "website",
     "addressLine1",
     "city",
     "state",
     "pincode",
     "latitude",
-    "longitude",
-    "businessRegistrationNumber",
-    "ownerProofNumber",
-    "taxId",
-    "notes"
+    "longitude"
   ]
   const filledText = textFields.filter((key) => String(draft[key] || "").trim()).length
   const consoles = Object.values(draft.inventory || {}).filter((item) => Number(item?.count || 0) > 0).length
-  const docs = Object.values(documents).filter(Boolean).length
-  return filledText + (draft.emailVerified ? 1 : 0) + consoles + docs
+  return filledText + (draft.emailVerified ? 1 : 0) + consoles
 }
 
 export function buildLeadPayload(args: {
   leadSessionId: string
   draft: OnboardingDraft
-  documents: Record<DocumentKey, File | null>
   stepIndex: number
   stepName: string
   maxStepReached: number
@@ -93,7 +86,7 @@ export function buildLeadPayload(args: {
   status?: LeadStatus
   vendorId?: number
 }) {
-  const { draft, documents } = args
+  const { draft } = args
   const source = attribution()
   const inventory = Object.fromEntries(
     Object.entries(draft.inventory || {})
@@ -126,18 +119,13 @@ export function buildLeadPayload(args: {
       latitude: draft.latitude.trim(),
       longitude: draft.longitude.trim(),
       google_place_id: draft.googlePlaceId,
-      website: draft.website.trim(),
       inventory,
-      open_days: Object.values(draft.schedule || {}).filter((day) => day?.isOpen).length,
+      open_days: 7,
       amenities: Object.entries(draft.amenities || {})
         .filter(([, enabled]) => enabled)
         .map(([name]) => name),
-      business_registration_type: draft.businessRegistrationType,
-      owner_proof_type: draft.ownerProofType,
-      has_business_registration_number: Boolean(draft.businessRegistrationNumber.trim()),
-      has_owner_proof_number: Boolean(draft.ownerProofNumber.trim()),
-      has_tax_id: Boolean(draft.taxId.trim()),
-      documents_attached: Object.fromEntries(Object.entries(documents).map(([key, file]) => [key, Boolean(file)])),
+      hours_mode: draft.hoursMode,
+      slot_duration: draft.slotDuration,
       notes: draft.notes.trim().slice(0, 1000)
     }
   }

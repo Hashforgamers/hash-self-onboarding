@@ -12,13 +12,18 @@ export type LocationPayload = {
   country: string
   placeId?: string
   name?: string
+  /** How the location was chosen (analytics only). */
+  source?: "search" | "map" | "current_location"
 }
+
+export type MapStatus = "idle" | "loading" | "ready" | "error"
 
 type MapLocationPickerProps = {
   apiKey?: string
   initialLat?: number
   initialLng?: number
   onChange: (payload: LocationPayload) => void
+  onStatusChange?: (status: MapStatus) => void
 }
 
 let googleScriptPromise: Promise<void> | null = null
@@ -112,7 +117,8 @@ export default function MapLocationPicker({
   apiKey,
   initialLat,
   initialLng,
-  onChange
+  onChange,
+  onStatusChange
 }: MapLocationPickerProps) {
   const initialLatRef = useRef(initialLat)
   const initialLngRef = useRef(initialLng)
@@ -123,8 +129,15 @@ export default function MapLocationPicker({
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const autocompleteRef = useRef<any>(null)
   const [searchText, setSearchText] = useState("")
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle")
+  const [status, setStatus] = useState<MapStatus>("idle")
   const [errorMessage, setErrorMessage] = useState("")
+  const [locating, setLocating] = useState(false)
+  const [locateError, setLocateError] = useState("")
+  const reverseGeocodeRef = useRef<((position: any, source: LocationPayload["source"]) => void) | null>(null)
+
+  useEffect(() => {
+    onStatusChange?.(status)
+  }, [status, onStatusChange])
 
   useEffect(() => {
     if (!apiKey) {
@@ -182,7 +195,7 @@ export default function MapLocationPicker({
           title: "Drag marker to set exact cafe location"
         })
 
-        const reverseGeocode = (position: any) => {
+        const reverseGeocode = (position: any, source: LocationPayload["source"] = "map") => {
           if (!geocoderRef.current) return
           geocoderRef.current.geocode({ location: position }, (results: any, geoStatus: string) => {
             if (geoStatus !== "OK" || !results?.length) {
@@ -193,7 +206,8 @@ export default function MapLocationPicker({
                 city: "",
                 state: "",
                 pincode: "",
-                country: "India"
+                country: "India",
+                source
               })
               return
             }
@@ -204,9 +218,10 @@ export default function MapLocationPicker({
               ...bestResult,
               geometry: { location: position }
             })
-            onChange(payload)
+            onChange({ ...payload, source })
           })
         }
+        reverseGeocodeRef.current = reverseGeocode
 
         markerRef.current.addListener("dragend", (event: any) => {
           if (!event?.latLng) return
@@ -236,7 +251,7 @@ export default function MapLocationPicker({
 
             const updateWithPayload = (payload: LocationPayload) => {
               setSearchText(place?.name || place?.formatted_address || payload.address || "")
-              onChange(payload)
+              onChange({ ...payload, source: "search" })
             }
 
             if (place?.place_id && geocoderRef.current) {
@@ -281,23 +296,58 @@ export default function MapLocationPicker({
     }
   }, [apiKey, onChange])
 
+  function locateMe() {
+    setLocateError("")
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocateError("Location is not available in this browser. Search for your cafe instead.")
+      return
+    }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocating(false)
+        const google = (window as any).google
+        if (!google?.maps || !mapRef.current || !markerRef.current) return
+        const latLng = new google.maps.LatLng(position.coords.latitude, position.coords.longitude)
+        mapRef.current.setCenter(latLng)
+        mapRef.current.setZoom(17)
+        markerRef.current.setPosition(latLng)
+        reverseGeocodeRef.current?.(latLng, "current_location")
+      },
+      () => {
+        setLocating(false)
+        setLocateError("We could not get your location. Allow location access or search for your cafe.")
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    )
+  }
+
   return (
     <div className="map-card">
-      <div className="map-toolbar">
+      <div className="map-search" hidden={status === "error"}>
+        <svg className="map-search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.06l4.24 4.24-1.4 1.4-4.24-4.24A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z" fill="currentColor" /></svg>
         <input
           ref={searchInputRef}
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
-          className="input"
-          placeholder="Search cafe on map (Google Places)"
+          className="input map-search-input"
+          placeholder="Search your cafe name on Google"
+          aria-label="Search your cafe on Google Maps"
         />
       </div>
-      <div ref={mapElRef} className="map-canvas" />
-      {status === "loading" && <p className="helper">Loading map...</p>}
       {status === "ready" && (
-        <p className="helper">Tip: Click map or drag marker to set exact location.</p>
+        <button type="button" className="locate-button" onClick={locateMe} disabled={locating}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm1-7v2.06A9 9 0 0 1 20.94 11H23v2h-2.06A9 9 0 0 1 13 20.94V23h-2v-2.06A9 9 0 0 1 3.06 13H1v-2h2.06A9 9 0 0 1 11 3.06V1h2Zm-1 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z" fill="currentColor" /></svg>
+          {locating ? "Finding you..." : "I'm at my cafe right now"}
+        </button>
       )}
-      {status === "error" && <p className="map-error">{errorMessage}</p>}
+      <div ref={mapElRef} className="map-canvas" hidden={status === "error"} />
+      {status === "loading" && <p className="helper">Loading map...</p>}
+      {status === "ready" && <p className="helper">Drag the pin if it is not exactly on your cafe.</p>}
+      {locateError && <p className="map-error">{locateError}</p>}
+      {status === "error" && (
+        <p className="map-error">Map search is unavailable right now. Enter your address below. ({errorMessage})</p>
+      )}
     </div>
   )
 }
