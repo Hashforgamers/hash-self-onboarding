@@ -127,6 +127,9 @@ export default function Page() {
   const [otpState, setOtpState] = useState<"idle" | "sending" | "sent" | "verifying" | "verified">("idle")
   const [otpMessage, setOtpMessage] = useState("")
   const [resendIn, setResendIn] = useState(0)
+  // True once a code was emailed for the current address (keeps the code box visible while resending).
+  const [codeSent, setCodeSent] = useState(false)
+  const [showAllConsoles, setShowAllConsoles] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<SelfOnboardResponse | null>(null)
   const [consoleTypes, setConsoleTypes] = useState<ConsoleCatalogType[]>([])
@@ -297,6 +300,16 @@ export default function Page() {
     }))
   }, [consoleTypes])
 
+  // Show the common types first; the rest of the catalog (rooms, rigs, arcade...) is one tap away.
+  const visibleConsoleTypes = useMemo(() => {
+    if (showAllConsoles) return displayConsoleTypes
+    const common = new Set<string>(DEFAULT_CONSOLE_TYPES)
+    return displayConsoleTypes.filter(
+      (type) => common.has(type.slug) || Number(draft.inventory[type.slug]?.count || 0) > 0
+    )
+  }, [displayConsoleTypes, showAllConsoles, draft.inventory])
+  const hiddenConsoleCount = displayConsoleTypes.length - visibleConsoleTypes.length
+
   const totalConsoles = useMemo(() => {
     return Object.values(draft.inventory || {}).reduce((sum, item) => sum + Number(item?.count || 0), 0)
   }, [draft.inventory])
@@ -349,6 +362,7 @@ export default function Page() {
         next.otpCode = ""
         setOtpState("idle")
         setOtpMessage("")
+        setCodeSent(false)
       }
       return next
     })
@@ -406,20 +420,21 @@ export default function Page() {
       if (!response.ok) {
         setError(data.message || "Unable to send OTP.")
         setExistingDashboardUrl(data.dashboard_url || "")
-        setOtpState(draft.otpCode ? "sent" : "idle")
+        setOtpState(codeSent ? "sent" : "idle")
         reportRequestError("owner_email", data.dashboard_url ? "cafe_exists" : `otp_send_${httpErrorType(response.status)}`)
         return
       }
-      track("onboarding_otp_sent", { step_index: 0, step_name: stepSlug(STEPS[0]), resend: otpState === "sent" })
+      track("onboarding_otp_sent", { step_index: 0, step_name: stepSlug(STEPS[0]), resend: codeSent })
       setOtpMessage(`Code sent to ${draft.ownerEmail.trim()}`)
       setOtpState("sent")
+      setCodeSent(true)
       if (data.success) trackCustom("StartOnboarding")
       setResendIn(OTP_RESEND_SECONDS)
       window.setTimeout(() => otpInputRef.current?.focus(), 50)
     } catch {
       reportRequestError("owner_email", "otp_send_network")
       setError("Network error while sending OTP.")
-      setOtpState("idle")
+      setOtpState(codeSent ? "sent" : "idle")
     }
   }
 
@@ -611,6 +626,7 @@ export default function Page() {
 
   const locationSet = Boolean(draft.latitude && draft.longitude)
   const showAddressFields = mapStatus === "error" || editAddress || (locationSet && (!draft.pincode || !draft.city))
+  const busy = submitting || otpState === "sending" || otpState === "verifying"
   const primaryLabel =
     step === 0
       ? draft.emailVerified
@@ -779,11 +795,12 @@ export default function Page() {
                       <span className="verified-pill">
                         <CheckIcon /> Verified
                       </span>
-                    ) : otpState === "sent" || otpState === "verifying" ? (
+                    ) : codeSent ? (
                       <button
                         type="button"
                         className="link-button"
                         onClick={() => {
+                          setCodeSent(false)
                           setOtpState("idle")
                           setOtpMessage("")
                           updateField("otpCode", "")
@@ -796,7 +813,7 @@ export default function Page() {
                   <small className="hint">Your login details and cafe PIN will be sent here.</small>
                 </label>
 
-                {(otpState === "sent" || otpState === "verifying") && !draft.emailVerified && (
+                {codeSent && !draft.emailVerified && (
                   <div className="ob-otp full">
                     <label className="ob-field">
                       <span>{otpMessage || "Enter the 6-digit code"}</span>
@@ -811,12 +828,22 @@ export default function Page() {
                         autoComplete="one-time-code"
                         maxLength={6}
                         aria-label="6-digit verification code"
+                        readOnly={otpState === "verifying"}
                       />
                     </label>
+                    {otpState === "verifying" && (
+                      <p className="inline-status" role="status">
+                        <span className="spinner dark" aria-hidden="true" /> Checking your code...
+                      </p>
+                    )}
                     <p className="hint">
                       Didn&apos;t get it? Check spam, or{" "}
                       {resendIn > 0 ? (
                         <span>resend in {resendIn}s</span>
+                      ) : otpState === "sending" ? (
+                        <span className="inline-status">
+                          <span className="spinner dark" aria-hidden="true" /> sending...
+                        </span>
                       ) : (
                         <button type="button" className="link-button" onClick={() => void sendOtp()}>
                           resend the code
@@ -925,8 +952,9 @@ export default function Page() {
                   <span>What can gamers book?</span>
                   <small>{totalConsoles > 0 ? `${totalConsoles} total` : "Add at least one"}</small>
                 </div>
+                <p className="hint">Prices are optional. You can set or change them anytime in Console Pricing on your dashboard.</p>
                 <div className="console-list">
-                  {displayConsoleTypes.map((type) => {
+                  {visibleConsoleTypes.map((type) => {
                     const item = draft.inventory[type.slug] || { count: 0, ratePerSlot: 0 }
                     const active = Number(item.count) > 0
                     return (
@@ -945,7 +973,7 @@ export default function Page() {
                               name={`inventory_${type.slug}_rate`}
                               value={item.ratePerSlot || ""}
                               onChange={(e) => updateInventory(type.slug, "ratePerSlot", Number(e.target.value))}
-                              placeholder="Price"
+                              placeholder="Optional"
                               aria-label={`${consoleLabel(type)} price per ${draft.slotDuration} minutes`}
                             />
                             <span className="per">/{draft.slotDuration}m</span>
@@ -980,6 +1008,11 @@ export default function Page() {
                     )
                   })}
                 </div>
+                {hiddenConsoleCount > 0 && (
+                  <button type="button" className="more-types" onClick={() => setShowAllConsoles((value) => !value)} aria-expanded={showAllConsoles}>
+                    {showAllConsoles ? "Show fewer" : `More types (${hiddenConsoleCount})`}
+                  </button>
+                )}
 
                 <div className="ob-split">
                   <div>
@@ -1026,7 +1059,7 @@ export default function Page() {
                         </button>
                       ))}
                     </div>
-                    <small className="hint">Prices above are per slot.</small>
+                    <small className="hint">Any prices you add above are per slot.</small>
                   </div>
                 </div>
 
@@ -1107,12 +1140,14 @@ export default function Page() {
                   <span />
                 )}
                 <button
-                  className="btn primary"
+                  className={`btn primary${busy ? " is-busy" : ""}`}
                   type="submit"
-                  disabled={submitting || otpState === "sending" || otpState === "verifying"}
+                  disabled={busy}
+                  aria-busy={busy}
                 >
-                  {primaryLabel}
-                  {!submitting && <span aria-hidden="true">→</span>}
+                  {busy && <span className="spinner" aria-hidden="true" />}
+                  <span aria-live="polite">{primaryLabel}</span>
+                  {!busy && <span aria-hidden="true">→</span>}
                 </button>
               </div>
             )}

@@ -156,7 +156,6 @@ export function validateStep(draft: OnboardingDraft, step: number): string | nul
       if (count > 200) return "Console quantity per type cannot exceed 200."
       if (!Number.isFinite(rate) || rate < 0) return "Rate per slot must be non-negative."
       if (rate > 100000) return "Rate per slot is too high. Please verify."
-      if (count > 0 && rate <= 0) return "Rate per slot is required for every console you added."
     }
 
     if (!SLOT_DURATIONS.includes(Number(draft.slotDuration) as (typeof SLOT_DURATIONS)[number])) {

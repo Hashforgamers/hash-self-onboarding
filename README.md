@@ -14,7 +14,7 @@ Three steps, built to take about two minutes:
 
 1. **Verify email**: owner name, mobile and email. "Send code" emails a 6-digit OTP; typing the 6th digit verifies it and moves on automatically.
 2. **Find your cafe**: search the cafe on Google (Places autocomplete) or tap "I'm at my cafe right now". Name, address, city, state, pincode and coordinates fill in from the pin; the address can still be edited. If the map cannot load, the address and coordinate fields are shown instead.
-3. **Consoles & hours**: a +/- count and a price per slot for each console type, "Open 24 hours" or one open/close time for every day, a 30 or 60 minute slot, and optional amenities.
+3. **Consoles & hours**: a +/- count for each console type (common types first, the rest under "More types") with an optional price per slot (prices can be set later in Console Pricing), "Open 24 hours" or one open/close time for every day, a 30 or 60 minute slot, and optional amenities.
 
 Submit goes to the onboard backend (`/api/onboard`). On success the cafe is active. The backend emails the owner login, generated password, cafe PIN and dashboard link. After sign-in and cafe PIN entry, owners without a subscription choose and buy a plan.
 

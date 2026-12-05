@@ -21,7 +21,6 @@ const RULES: Array<[RegExp, string, string]> = [
   [/^Latitude\/longitude is invalid/i, "location", "invalid"],
   [/^Website/i, "website", "invalid_format"],
   [/^At least one console/i, "inventory", "required"],
-  [/^Rate per slot is required/i, "inventory_rate", "required"],
   [/console quantity|Console quantity/i, "inventory", "invalid"],
   [/^Rate per slot/i, "inventory_rate", "invalid"],
   [/^Capacity per setup|^Play area|^Input mode|^Controller policy/i, "inventory_config", "invalid"],
