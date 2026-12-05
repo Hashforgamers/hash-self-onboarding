@@ -129,6 +129,7 @@ export default function Page() {
   const [resendIn, setResendIn] = useState(0)
   // True once a code was emailed for the current address (keeps the code box visible while resending).
   const [codeSent, setCodeSent] = useState(false)
+  const [showAllConsoles, setShowAllConsoles] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<SelfOnboardResponse | null>(null)
   const [consoleTypes, setConsoleTypes] = useState<ConsoleCatalogType[]>([])
@@ -298,6 +299,16 @@ export default function Page() {
       is_active: true
     }))
   }, [consoleTypes])
+
+  // Show the common types first; the rest of the catalog (rooms, rigs, arcade...) is one tap away.
+  const visibleConsoleTypes = useMemo(() => {
+    if (showAllConsoles) return displayConsoleTypes
+    const common = new Set<string>(DEFAULT_CONSOLE_TYPES)
+    return displayConsoleTypes.filter(
+      (type) => common.has(type.slug) || Number(draft.inventory[type.slug]?.count || 0) > 0
+    )
+  }, [displayConsoleTypes, showAllConsoles, draft.inventory])
+  const hiddenConsoleCount = displayConsoleTypes.length - visibleConsoleTypes.length
 
   const totalConsoles = useMemo(() => {
     return Object.values(draft.inventory || {}).reduce((sum, item) => sum + Number(item?.count || 0), 0)
@@ -941,8 +952,9 @@ export default function Page() {
                   <span>What can gamers book?</span>
                   <small>{totalConsoles > 0 ? `${totalConsoles} total` : "Add at least one"}</small>
                 </div>
+                <p className="hint">Prices are optional. You can set or change them anytime in Console Pricing on your dashboard.</p>
                 <div className="console-list">
-                  {displayConsoleTypes.map((type) => {
+                  {visibleConsoleTypes.map((type) => {
                     const item = draft.inventory[type.slug] || { count: 0, ratePerSlot: 0 }
                     const active = Number(item.count) > 0
                     return (
@@ -961,7 +973,7 @@ export default function Page() {
                               name={`inventory_${type.slug}_rate`}
                               value={item.ratePerSlot || ""}
                               onChange={(e) => updateInventory(type.slug, "ratePerSlot", Number(e.target.value))}
-                              placeholder="Price"
+                              placeholder="Optional"
                               aria-label={`${consoleLabel(type)} price per ${draft.slotDuration} minutes`}
                             />
                             <span className="per">/{draft.slotDuration}m</span>
@@ -996,6 +1008,11 @@ export default function Page() {
                     )
                   })}
                 </div>
+                {hiddenConsoleCount > 0 && (
+                  <button type="button" className="more-types" onClick={() => setShowAllConsoles((value) => !value)} aria-expanded={showAllConsoles}>
+                    {showAllConsoles ? "Show fewer" : `More types (${hiddenConsoleCount})`}
+                  </button>
+                )}
 
                 <div className="ob-split">
                   <div>
@@ -1042,7 +1059,7 @@ export default function Page() {
                         </button>
                       ))}
                     </div>
-                    <small className="hint">Prices above are per slot.</small>
+                    <small className="hint">Any prices you add above are per slot.</small>
                   </div>
                 </div>
 

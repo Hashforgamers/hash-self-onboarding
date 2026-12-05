@@ -1343,3 +1343,20 @@ button {
     animation-duration: 1.6s;
   }
 }
+
+.more-types {
+  justify-self: start;
+  border: 1px dashed var(--border-strong);
+  background: #fff;
+  color: var(--brand-ink);
+  font-weight: 650;
+  font-size: 0.86rem;
+  padding: 8px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.more-types:hover {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
