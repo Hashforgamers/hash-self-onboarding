@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: "Hash Cafe Self Onboarding | Hash For Gamers",
   description:
-    "Self onboarding for new gaming cafes. Verify email with OTP, submit cafe details and documents, and go live with Hash For Gamers.",
+    "Get your gaming cafe live on Hash For Gamers in about 2 minutes: verify your email, find your cafe on the map, add your consoles and hours.",
   applicationName: "Hash Cafe Self Onboarding",
   manifest: "/site.webmanifest",
   icons: {
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Hash Cafe Self Onboarding",
     description:
-      "Complete self onboarding for your gaming cafe with OTP verification, inventory setup, and document upload.",
+      "Get your gaming cafe live on Hash in about 2 minutes. No documents needed to start.",
     url: appUrl,
     siteName: "Hash For Gamers",
     type: "website",
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Hash Cafe Self Onboarding",
     description:
-      "Start your gaming cafe onboarding journey with Hash For Gamers in a few guided steps.",
+      "Get your gaming cafe live on Hash in about 2 minutes.",
     images: ["/hash-logo.png"]
   }
 }

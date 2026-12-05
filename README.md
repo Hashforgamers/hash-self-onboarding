@@ -10,33 +10,41 @@ Onboarding opens by default at the top. Separate navigation sections keep demos,
 
 ## Flow
 
-1. Owner enters email and gets OTP.
-2. Owner verifies OTP (email validation first).
-3. Cafe identity is entered manually, with map click/drag to set lat/lng.
-4. Inventory setup includes PC/Xbox/PS5/VR + operating hours.
-5. Amenities are selected and all required documents are uploaded.
-6. Submit to onboard backend (`/api/onboard`).
+Three steps, built to take about two minutes:
 
-On success, the cafe is automatically active. The backend sends the owner login email, generated password, cafe PIN, and dashboard link. After sign-in and cafe PIN entry, owners without a subscription can choose and purchase a plan. The success screen reports mail dispatch failure honestly and prevents resubmitting an already-created cafe.
+1. **Verify email**: owner name, mobile and email. "Send code" emails a 6-digit OTP; typing the 6th digit verifies it and moves on automatically.
+2. **Find your cafe**: search the cafe on Google (Places autocomplete) or tap "I'm at my cafe right now". Name, address, city, state, pincode and coordinates fill in from the pin; the address can still be edited. If the map cannot load, the address and coordinate fields are shown instead.
+3. **Consoles & hours**: a +/- count and a price per slot for each console type, "Open 24 hours" or one open/close time for every day, a 30 or 60 minute slot, and optional amenities.
+
+Submit goes to the onboard backend (`/api/onboard`). On success the cafe is active. The backend emails the owner login, generated password, cafe PIN and dashboard link. After sign-in and cafe PIN entry, owners without a subscription choose and buy a plan.
+
+**Asked later, not at signup.** Business registration and owner ID (type and number), GST/tax ID, the four documents, bank details, website, photos and day-wise hours. The dashboard shows a "Complete your profile" checklist that links to each screen (My Account > Verified Documents, Business Details, GST Setup, Bank Details, Operating Hours, Cafe Gallery). hfg-onboard accepts these empty for self-onboarding and still validates anything that is sent, so older clients keep working.
 
 ## Funnel analytics and leads
 
 `lib/analytics.ts` sends GA4 events to the same stream as www.hashforgamers.com (`G-JNCCB2E1RH`, override with `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID`) via gtag.js, in production only (or with `NEXT_PUBLIC_ANALYTICS_DEBUG=true`). Events never carry typed values: only step names/indexes, field names, counts, booleans, durations, error types and an anonymous `lead_session_id`.
+
+Every event also carries `form_version: "short_v2"`, so GA reports can separate it from the older 5-step form.
 
 | Event | Params |
 | --- | --- |
 | `onboarding_start` | `utm_source`, `utm_medium`, `utm_campaign`, `source`, `referrer_domain`, `lead_session_id` |
 | `onboarding_step_view` (+ virtual `page_view` at `/onboarding/<step_name>`) | `step_index`, `step_name` |
 | `onboarding_field_complete` (once per field) | `step_index`, `step_name`, `field_name` |
+| `onboarding_otp_sent` | `step_index`, `step_name`, `resend` |
+| `onboarding_otp_verified` | `step_index`, `step_name` |
+| `onboarding_location_set` | `step_index`, `step_name`, `method` (`search`, `current_location`, `map`) |
 | `onboarding_step_complete` | `step_index`, `step_name`, `time_on_step_sec` |
 | `onboarding_validation_error` | `step_index`, `step_name`, `field_name`, `error_type` |
 | `onboarding_back` | `from_step`, `from_step_index` |
 | `onboarding_submit_attempt` | `step_index`, `step_name`, `fields_filled_count` |
-| `onboarding_submit_success` | `lead_session_id`, `email_sent`, `documents_uploaded` |
+| `onboarding_submit_success` | `lead_session_id`, `email_sent`, `documents_uploaded`, `time_to_submit_sec`, `consoles_total`, `hours_mode` |
 | `onboarding_submit_error` | `error_type`, `http_status` |
-| `onboarding_abandon` (once, on `pagehide` / tab hidden before success) | `last_step_index`, `last_step_name`, `fields_filled_count`, `trigger` |
+| `onboarding_abandon` (once, on `pagehide` / tab hidden before success) | `last_step_index`, `last_step_name`, `fields_filled_count`, `time_on_form_sec`, `trigger` |
 
-Step names: `email_otp`, `cafe_identity`, `inventory_and_hours`, `amenities_and_documents`, `submit` (success screen).
+Step names: `verify_email` (0), `find_your_cafe` (1), `consoles_and_hours` (2, submit happens here), `done` (3, success screen). The old form used `email_otp`, `cafe_identity`, `inventory_and_hours`, `amenities_and_documents`, `submit`.
+
+Leads are saved with `total_steps: 4`. The super admin leads funnel (hfg-onboard `services/lead_pipeline.py`) maps leads saved by the old 5-step form onto these steps.
 
 `lib/leads.ts` autosaves the form to `POST {NEXT_PUBLIC_SELF_ONBOARD_BACKEND_URL}/api/onboarding/leads/upsert` once a name, email or phone is entered: 1.5 s after typing stops, on every step change, and with `sendBeacon` when the page is hidden. The lead id is a random UUID in `localStorage` (`hash_onboarding_lead_session_id`), also sent with the final `/api/onboard` submission so the backend links the created vendor. OTPs, verification tokens, ID/registration/GST numbers and documents are never sent (presence flags only). Save failures are ignored and never block the form.
 

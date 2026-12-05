@@ -68,6 +68,11 @@ export type OnboardingDraft = {
     }
   >
   schedule: Record<DayKey, DaySchedule>
+  /** "24h": open all day, every day. "daily": the same open/close time every day. Per-day hours are set later in the dashboard. */
+  hoursMode: "24h" | "daily"
+  openTime: string
+  closeTime: string
+  slotDuration: number
   amenities: Record<string, boolean>
   notes: string
 }
@@ -87,10 +92,11 @@ export type SelfOnboardPayload = {
   latitude?: number
   longitude?: number
   website?: string
-  business_registration_type: string
-  business_registration_number: string
-  owner_proof_type: string
-  owner_proof_number: string
+  // Deferred to the dashboard: sent empty by the short form, still accepted when filled.
+  business_registration_type?: string
+  business_registration_number?: string
+  owner_proof_type?: string
+  owner_proof_number?: string
   tax_id?: string
   inventory_summary: Record<string, { count: number; rate_per_slot: number }>
   inventory_config?: Record<
