@@ -118,6 +118,8 @@ function CheckIcon() {
   )
 }
 
+
+const DEMO_URL = "https://demo.hashforgamers.com"
 export default function Page() {
   const [section, setSection] = useState<"onboarding" | OverviewSection>("onboarding")
   const [step, setStep] = useState(0)
@@ -665,6 +667,9 @@ export default function Page() {
             </button>
           ))}
         </nav>
+        <a className="ob-demo-pill" href={DEMO_URL} target="_blank" rel="noopener">
+          Live demo <span aria-hidden="true">↗</span>
+        </a>
       </header>
 
       {section !== "onboarding" && (
@@ -681,6 +686,13 @@ export default function Page() {
               Your cafe live on Hash in <span>2 minutes</span>
             </h1>
             <p className="ob-lede">Three quick steps. No documents needed to start.</p>
+            <a className="ob-demo-cta" href={DEMO_URL} target="_blank" rel="noopener">
+              <span>
+                <strong>Not ready yet? Try the live demo</strong>
+                <small>Click around a real cafe dashboard. No signup.</small>
+              </span>
+              <span aria-hidden="true">↗</span>
+            </a>
 
             <ol className="ob-steps">
               {STEP_COPY.map((item, index) => {
@@ -727,6 +739,14 @@ export default function Page() {
             <header className="ob-card-head">
               <h2>{STEP_COPY[step].title}</h2>
               <p>{STEP_COPY[step].subtitle}</p>
+              {step === 0 && (
+                <p className="ob-demo-line">
+                  Want to look around first?{" "}
+                  <a href={DEMO_URL} target="_blank" rel="noopener">
+                    Try the live demo ↗
+                  </a>
+                </p>
+              )}
             </header>
           )}
 

@@ -34,7 +34,7 @@ export default function ProductOverview({ section, onStart }: { section: Overvie
 
   return <div className="product-overview">
     {section === "demos" && <section className="overview-section" id="demos" aria-labelledby="demo-heading">
-      <div className="section-heading"><div><p className="eyebrow">SEE HASH IN ACTION</p><h2 id="demo-heading">A guided look, at your pace</h2><p>Choose any of the six topics. Watch in English or Hindi before you begin.</p></div>
+      <div className="section-heading"><div><p className="eyebrow">SEE HASH IN ACTION</p><h2 id="demo-heading">A guided look, at your pace</h2><p>Choose any of the six topics. Watch in English or Hindi before you begin.</p><p><a className="text-link" href="https://demo.hashforgamers.com" target="_blank" rel="noopener">Rather click around yourself? Try the live demo ↗</a></p></div>
         <div className="language-switch" role="group" aria-label="Demo language">
           <button type="button" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>English</button>
           <button type="button" lang="hi" aria-pressed={language === "hi"} onClick={() => setLanguage("hi")}>हिन्दी</button>
