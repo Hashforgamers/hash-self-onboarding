@@ -1,10 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { DEMOS, FEATURES, type PublicPlan } from "@/lib/product"
+import { CYCLES, DEMOS, FEATURES, planPrice, recommendPlan, type Cycle, type PublicPlan } from "@/lib/product"
 
-const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(value)
-const cycles = { monthly: "month", quarterly: "3 months", yearly: "year" } as const
+const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value)
 
 export type OverviewSection = "demos" | "features" | "plans"
 
@@ -12,7 +11,8 @@ export default function ProductOverview({ section, onStart }: { section: Overvie
   const [language, setLanguage] = useState<"en" | "hi">("en")
   const [selected, setSelected] = useState<number | null>(null)
   const [plans, setPlans] = useState<PublicPlan[]>([])
-  const [cycle, setCycle] = useState<keyof typeof cycles>("monthly")
+  const [cycle, setCycle] = useState<Cycle>("yearly")
+  const [stations, setStations] = useState(10)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [attempt, setAttempt] = useState(0)
@@ -30,6 +30,9 @@ export default function ProductOverview({ section, onStart }: { section: Overvie
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [attempt, section])
+  const pick = recommendPlan(plans, stations, cycle)
+  const shared = plans.some(plan => plan.sharedStations)
+  const topSaving = Math.max(0, ...plans.map(plan => planPrice(plan, "yearly").savedPercent))
   const demo = selected === null ? null : DEMOS[selected]
 
   return <div className="product-overview">
@@ -54,9 +57,33 @@ export default function ProductOverview({ section, onStart }: { section: Overvie
     </section>}
 
     {section === "plans" && <section className="overview-section" id="plans" aria-labelledby="plans-heading">
-      <div className="section-heading"><div><p className="eyebrow">CLEAR PRICING</p><h2 id="plans-heading">Choose the right fit for your cafe</h2><p>Compare current plans. Select and activate your subscription in the dashboard after onboarding.</p></div><label className="billing-selector">Billing period<select className="select" value={cycle} onChange={e => setCycle(e.target.value as keyof typeof cycles)}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label></div>
-      {loading ? <p role="status">Loading current plans…</p> : error ? <div className="banner error" role="alert">{error} <button type="button" className="btn ghost" onClick={() => setAttempt(n => n + 1)}>Retry pricing</button></div> : plans.length === 0 ? <p role="status">No plans are currently listed. You can continue onboarding and check availability in your dashboard.</p> : <div className="plan-grid">{plans.map(plan => <article className="plan-card" key={plan.code}><p className="eyebrow">SUBSCRIPTION</p><h3>{plan.name}</h3><p className="plan-price">{money(plan[cycle])}<span> / {cycles[cycle]}</span></p><p className="plan-capacity">{plan.entitlements.includes("kiosk") ? `${plan.pcLimit} PC / kiosk licences included` : "PC kiosk access is not included"}</p><h4>Included features</h4><ul className="plan-inclusions"><li>Bookings & sessions</li>{plan.entitlements.map(key => <li key={key}>{FEATURES.find(f => f.key === key)?.title || key.replace(/_/g, " ")}</li>)}{plan.features.map((feature, i) => <li key={`detail-${i}`}>{feature}</li>)}</ul>{FEATURES.some(f => f.key !== "bookings" && !plan.entitlements.includes(f.key)) && <p className="plan-exclusions"><strong>Not included: </strong>{FEATURES.filter(f => f.key !== "bookings" && !plan.entitlements.includes(f.key)).map(f => f.title).join(", ")}.</p>}<p className="plan-extra">{plan.extraPcMonthly > 0 && plan.entitlements.includes("kiosk") ? `Additional PCs: ${money(plan.extraPcMonthly)} per PC / month, billed for your selected period.` : "Additional PC licences are not offered with this plan."}</p><button type="button" onClick={onStart} className="btn primary">Start onboarding</button></article>)}</div>}
-      <div className="pricing-notes"><h3>Before you choose</h3><ul><li>Prices are in INR. Quarterly and yearly prices are totals for the full billing period.</li><li>PC licences cover software access; hardware is not included.</li><li>Review the final amount, applicable taxes, and subscription terms in the dashboard before payment.</li><li>Subscriptions do not auto-renew. Eligible upgrades and additional PCs are prorated to your renewal date.</li></ul></div>
+      <div className="section-heading"><div><p className="eyebrow">CLEAR PRICING</p><h2 id="plans-heading">Pick your plan in 30 seconds</h2><p>{shared ? "One price for the dashboard, PC kiosk and PS TV lock. " : ""}You choose and pay in the dashboard after onboarding.</p></div>
+        <div className="cycle-switch" role="group" aria-label="Billing period">{(Object.keys(CYCLES) as Cycle[]).map(key => <button key={key} type="button" aria-pressed={cycle === key} onClick={() => setCycle(key)}>{CYCLES[key].label}{key === "yearly" && topSaving > 0 && <span> Save up to {topSaving}%</span>}</button>)}</div>
+      </div>
+      {loading ? <p role="status">Loading current plans…</p> : error ? <div className="banner error" role="alert">{error} <button type="button" className="btn ghost" onClick={() => setAttempt(n => n + 1)}>Retry pricing</button></div> : plans.length === 0 ? <p role="status">No plans are currently listed. You can continue onboarding and check availability in your dashboard.</p> : <>
+        {plans.length > 1 && pick && <div className="plan-finder">
+          <strong>{shared ? "How many PCs and consoles do you run?" : "How many PCs do you run?"}</strong>
+          <span className="plan-stepper"><button type="button" aria-label="Fewer" disabled={stations <= 1} onClick={() => setStations(n => Math.max(1, n - 1))}>−</button><output>{stations}</output><button type="button" aria-label="More" onClick={() => setStations(n => Math.min(10000, n + 1))}>+</button></span>
+          <span aria-live="polite">Best price: <strong>{pick.plan.name}{pick.extra ? ` + ${pick.extra} extra` : ""}</strong> at <strong>{money(pick.perMonth)}/mo</strong></span>
+        </div>}
+        <div className="plan-grid">{plans.map((plan, index) => {
+          const price = planPrice(plan, cycle)
+          const best = plans.length > 1 && pick?.plan.code === plan.code
+          return <article className="plan-card" key={plan.code} aria-label={plan.name}>
+            <div className={`plan-hero tone-${Math.min(index, 2)}`}>
+              <h3>{plan.name}{best ? <span className="plan-tag">Best for {stations}</span> : plan.popular ? <span className="plan-tag">Most popular</span> : null}</h3>
+              <p className="plan-tagline">{plan.tagline}</p>
+              <p className="plan-price">{price.saved > 0 && <s aria-label={`Monthly billing price ${money(price.listPerMonth)}`}>{money(price.listPerMonth)}</s>} {price.total ? money(price.perMonth) : "Free"}{price.total > 0 && <span>/mo, {CYCLES[cycle].billed}</span>}</p>
+              <button type="button" onClick={onStart} className="plan-cta">Start with {plan.name}{price.saved > 0 && <span>−{price.savedPercent}% | Save {money(price.saved)}</span>}</button>
+              <p className="plan-total">{price.total > 0 && cycle !== "monthly" ? `${money(price.total)} every ${CYCLES[cycle].per}` : price.total > 0 ? "Cancel any time" : ""}</p>
+            </div>
+            {plan.entitlements.includes("kiosk") ? <div className="plan-capacity"><strong>{plan.pcLimit} {plan.sharedStations ? "stations" : "PCs"}</strong> {plan.sharedStations ? "in any mix" : "included"}<ul><li>Gaming PCs <small>with kiosk lock</small></li>{plan.sharedStations && <li>PlayStation and other consoles <small>with TV lock</small></li>}</ul></div> : <p className="plan-capacity">PC kiosk access is not included</p>}
+            <ul className="plan-inclusions">{(plan.features.length ? plan.features : plan.entitlements.map(key => FEATURES.find(f => f.key === key)?.title || key.replace(/_/g, " "))).map((feature, i) => <li key={i}>{feature}</li>)}</ul>
+            {plan.extraPcMonthly > 0 && plan.entitlements.includes("kiosk") && <p className="plan-extra">Need more? Extra {plan.sharedStations ? "stations" : "PCs"} are {money(plan.extraPcMonthly)}/mo each.</p>}
+          </article>
+        })}</div>
+      </>}
+      <div className="pricing-notes"><h3>Before you choose</h3><ul><li>Prices are in INR. 3-month and yearly prices are paid in full at the start of the period.</li>{shared && <li>A station is one gaming PC or one console TV linked to Hash.</li>}<li>Plans cover software. PCs, consoles and TVs are not included.</li><li>Upgrade any time and pay only the difference until your renewal date.</li><li>Turn on autopay to renew automatically, or pay once and renew yourself. You see the final amount before you pay.</li></ul></div>
     </section>}
     <div className="overview-return"><button type="button" className="btn primary" onClick={onStart}>Continue to onboarding →</button><p className="helper">Exploring is optional. Your onboarding progress is kept when you switch sections.</p></div>
   </div>
