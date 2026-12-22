@@ -1247,19 +1247,41 @@ button {
 .feature-index { color: #16734c; font-size: .75rem; font-weight: 700; }
 .feature-card h3 { margin: 14px 0 10px; font-size: 1rem; }
 .feature-card p { color: var(--muted); margin: 0; line-height: 1.6; font-size: .9rem; }
-.billing-selector { display: grid; gap: 8px; flex-shrink: 0; font-size: .8rem; color: var(--muted); }
-.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
-.plan-card { padding: 28px; background: white; border: 1px solid #93c7ad; border-radius: 16px; }
-.plan-card h3 { font-size: 1.4rem; margin: 0; }
-.plan-price { font-size: 2.4rem; font-weight: 750; letter-spacing: -.04em; margin: 16px 0; }
-.plan-price span { font-size: .9rem; font-weight: 400; color: var(--muted); letter-spacing: 0; }
-.plan-capacity { display: inline-block; border-radius: 6px; background: #eaf8f1; padding: 8px 12px; color: #146540; font-size: .88rem; margin: 0; }
-.plan-card h4 { margin: 24px 0 12px; font-size: .9rem; }
-.plan-inclusions { padding-left: 20px; columns: 2; line-height: 1.8; font-size: .9rem; }
-.plan-inclusions li { break-inside: avoid; padding: 3px 0; }
-.plan-inclusions li::marker { color: #168353; }
-.plan-extra, .plan-exclusions { color: var(--muted); font-size: .87rem; line-height: 1.65; }
-.plan-extra { border-top: 1px solid var(--border); padding-top: 16px; }
+.cycle-switch { display: inline-flex; flex-shrink: 0; padding: 4px; border: 1px solid var(--border-strong); border-radius: 999px; background: white; }
+.cycle-switch button { border: 0; border-radius: 999px; padding: 9px 16px; background: transparent; color: var(--muted); font-size: .88rem; font-weight: 600; cursor: pointer; }
+.cycle-switch button[aria-pressed="true"] { background: #153f30; color: white; }
+.cycle-switch span { margin-left: 4px; font-size: .76rem; color: var(--brand-strong); }
+.cycle-switch button[aria-pressed="true"] span { color: #9af0c3; }
+.plan-finder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 18px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 12px; background: white; font-size: .92rem; }
+.plan-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.plan-stepper button { width: 36px; height: 36px; border: 1px solid var(--border-strong); border-radius: 8px; background: white; color: var(--text); font-size: 1.1rem; cursor: pointer; }
+.plan-stepper button:disabled { opacity: .45; cursor: default; }
+.plan-stepper output { min-width: 36px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 20px; }
+.plan-card { padding: 10px 10px 22px; background: white; border: 1px solid var(--border); border-radius: 20px; }
+.plan-hero { padding: 20px; border-radius: 14px; color: white; }
+.plan-hero.tone-0 { background: linear-gradient(135deg, #42544c, #16241e); }
+.plan-hero.tone-1 { background: linear-gradient(135deg, #12804d, #0a3d27); }
+.plan-hero.tone-2 { background: linear-gradient(135deg, #6d4bd8, #2c1763); }
+.plan-card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 1.5rem; margin: 0; }
+.plan-tag { padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .3); font-size: .74rem; font-weight: 600; }
+.plan-tagline { min-height: 1.4em; margin: 6px 0 0; font-size: .9rem; opacity: .85; }
+.plan-price { font-size: 2rem; font-weight: 750; letter-spacing: -.03em; margin: 18px 0 16px; }
+.plan-price s { font-size: 1.4rem; font-weight: 500; opacity: .65; }
+.plan-price span { margin-left: 6px; font-size: .88rem; font-weight: 400; opacity: .85; letter-spacing: 0; }
+.plan-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px; background: white; color: #0c1a15; font-weight: 700; cursor: pointer; }
+.plan-cta:hover { background: #ecf5f0; }
+.plan-cta span { padding: 3px 9px; border-radius: 999px; background: #0c7a45; color: white; font-size: .76rem; }
+.plan-total { min-height: 1.3em; margin: 10px 0 0; text-align: center; font-size: .8rem; opacity: .85; }
+.plan-capacity { margin: 20px 12px 0; font-size: .95rem; }
+.plan-capacity ul { margin: 0 0 0 6px; padding: 0; list-style: none; }
+.plan-capacity li { position: relative; padding: 9px 0 0 22px; font-size: .9rem; }
+.plan-capacity li::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 20px; border-left: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); border-bottom-left-radius: 6px; }
+.plan-capacity small { color: var(--muted); font-size: .85rem; }
+.plan-inclusions { margin: 18px 12px 0; padding: 16px 0 0; border-top: 1px solid var(--border); list-style: none; font-size: .92rem; }
+.plan-inclusions li { position: relative; padding: 5px 0 5px 24px; }
+.plan-inclusions li::before { content: "✓"; position: absolute; left: 2px; color: #0f8a50; font-weight: 700; }
+.plan-extra { margin: 12px 12px 0; color: var(--muted); font-size: .87rem; line-height: 1.6; }
 .pricing-notes { margin-top: 20px; padding: 20px 24px; background: #edf1f5; border-radius: 12px; }
 .pricing-notes h3 { margin: 0; font-size: .95rem; }
 .pricing-notes ul { margin: 12px 0 0; padding-left: 20px; color: var(--muted); font-size: .87rem; line-height: 1.8; }
@@ -1274,9 +1296,13 @@ button {
 }
 @media (max-width: 480px) {
   .feature-grid { grid-template-columns: 1fr; }
-  .plan-inclusions { columns: 1; }
   .intro-actions { align-items: stretch; flex-direction: column; }
-  .plan-card { padding: 22px; }
+  .cycle-switch { width: 100%; }
+  .plan-price { font-size: 1.7rem; }
+  .plan-price s { font-size: 1.15rem; }
+  .plan-price span { margin-left: 2px; font-size: .8rem; }
+  .cycle-switch button { flex: 1; padding: 9px 6px; }
+  .cycle-switch span { display: block; margin: 0; }
   .demo-topic { padding: 12px; }
 }
 

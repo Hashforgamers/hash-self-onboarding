@@ -26,7 +26,9 @@ export async function GET() {
         yearly: monthly === 0 ? 0 : amount(f.yearly_price_inr ?? monthly * 12),
         extraPcMonthly: amount(f.extra_pc_monthly ?? 0),
         features: (Array.isArray(f.plan_features) ? f.plan_features : []).filter((item: unknown) => typeof item === "string"),
-        entitlements: f.entitlements.filter((item: unknown) => typeof item === "string")
+        entitlements: f.entitlements.filter((item: unknown) => typeof item === "string"),
+        tagline: typeof f.tagline === "string" ? f.tagline : "",
+        popular: f.popular === true, sharedStations: f.shared_stations === true
       }
     })
     return NextResponse.json({ plans })

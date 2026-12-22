@@ -6,7 +6,7 @@ Pre-login self-onboarding flow for new gaming cafes.
 
 Onboarding opens by default at the top. Separate navigation sections keep demos, features, and pricing out of the form’s scroll path, while preserving form progress when switching sections. Visitors can watch six optional demos in English or Hindi, review feature descriptions, and compare live subscription plans before onboarding. Filename-verified video pairs are maintained in `lib/product.ts`. Players load only after a visitor selects a demo; Drive links provide a playback fallback. Videos must be viewable by the intended audience in Google Drive.
 
-`GET /api/plans` reads the public `/api/packages/` catalog from `DASHBOARD_SERVICE_URL` (default: `https://hfg-dashboard.onrender.com`). It displays full-period prices, licence limits, add-on rates, and entitlements. Unavailable or test-mode catalogs show a retry message. Plan selection and payment remain in the dashboard.
+`GET /api/plans` reads the public `/api/packages/` catalog from `DASHBOARD_SERVICE_URL` (default: `https://hfg-dashboard.onrender.com`). It displays the monthly equivalent, the full-period total, the saving against monthly billing, station limits and add-on rates, and recommends the cheapest plan for a number of stations. Plans, order, taglines and the "Most popular" label are edited in super admin. Unavailable or test-mode catalogs show a retry message. Plan selection and payment remain in the dashboard.
 
 ## Flow
 
