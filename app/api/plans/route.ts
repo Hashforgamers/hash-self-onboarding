@@ -28,7 +28,8 @@ export async function GET() {
         features: (Array.isArray(f.plan_features) ? f.plan_features : []).filter((item: unknown) => typeof item === "string"),
         entitlements: f.entitlements.filter((item: unknown) => typeof item === "string"),
         tagline: typeof f.tagline === "string" ? f.tagline : "",
-        popular: f.popular === true, sharedStations: f.shared_stations === true
+        popular: f.popular === true, sharedStations: f.shared_stations === true,
+        whatsappMessages: amount(f.whatsapp_messages ?? 0)
       }
     })
     return NextResponse.json({ plans })
