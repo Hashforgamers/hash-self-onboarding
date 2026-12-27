@@ -9,7 +9,8 @@ export const FEATURES = [
   { key: "passes", title: "Gaming passes", description: "Manage gaming passes for returning customers." },
   { key: "tournaments", title: "Tournaments", description: "Organize and manage gaming tournaments." },
   { key: "insights", title: "Owner analytics & growth coach", description: "See busy hours, regulars and what to do next to grow the cafe." },
-  { key: "marketing", title: "Instagram & Meta ads", description: "Post, reply to messages and boost posts from your dashboard." }
+  { key: "marketing", title: "Instagram & Meta ads", description: "Post, reply to messages and boost posts from your dashboard." },
+  { key: "whatsapp", title: "WhatsApp messages", description: "Send booking updates, bills and offers to gamers on WhatsApp." }
 ] as const
 
 // Language and topic verified against the supplied Google Drive filenames.
@@ -25,7 +26,7 @@ export const DEMOS = [
 export type PublicPlan = {
   code: string; name: string; pcLimit: number; monthly: number; quarterly: number; yearly: number;
   extraPcMonthly: number; features: string[]; entitlements: string[]
-  tagline: string; popular: boolean; sharedStations: boolean
+  tagline: string; popular: boolean; sharedStations: boolean; whatsappMessages: number
 }
 
 export type Cycle = "monthly" | "quarterly" | "yearly"

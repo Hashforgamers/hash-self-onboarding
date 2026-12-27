@@ -118,15 +118,9 @@ button {
   .ob-topbar {
     padding: 10px 12px;
   }
-  .ob-brand span {
-    display: none;
-  }
-  .ob-brand {
-    flex: 0 0 auto;
-  }
   .ob-nav button {
-    padding: 7px 10px;
-    font-size: 0.8rem;
+    padding: 9px 6px;
+    font-size: 0.82rem;
   }
 }
 
@@ -1405,6 +1399,12 @@ button {
 }
 .ob-demo-pill:hover { background: var(--brand); color: #fff; }
 .ob-topbar .ob-nav { margin-left: auto; }
+/* Below this width the four tabs get their own row, so Pricing is never hidden behind a sideways scroll. */
+@media (max-width: 760px) {
+  .ob-topbar { flex-wrap: wrap; gap: 10px; }
+  .ob-topbar .ob-nav { order: 1; flex: 1 0 100%; margin-left: 0; }
+  .ob-nav button { flex: 1 1 auto; }
+}
 .ob-demo-cta {
   margin-top: 18px;
   display: flex;
